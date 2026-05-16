@@ -35,7 +35,7 @@ from src import (
 def build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog        = "rule_engine",
-        description = "Rule-Based Language Interpreter — SI2002 / ST0270 / CM0081",
+        description = "Rule-Based Language with Execution and Analysis",
     )
     ap.add_argument(
         "rules_file",
