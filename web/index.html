@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rule Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0a0c10;
+  --surface:   #111318;
+  --surface2:  #181c23;
+  --surface3:  #1e2330;
+  --border:    #252b38;
+  --border2:   #2e3647;
+  --blue:      #4f9cf9;
+  --blue-dim:  rgba(79,156,249,0.12);
+  --green:     #3dd68c;
+  --green-dim: rgba(61,214,140,0.1);
+  --orange:    #f59e42;
+  --orange-dim:rgba(245,158,66,0.1);
+  --red:       #f26b6b;
+  --red-dim:   rgba(242,107,107,0.1);
+  --purple:    #c084fc;
+  --purple-dim:rgba(192,132,252,0.1);
+  --yellow:    #fbbf24;
+  --text:      #e2e8f4;
+  --muted:     #5a6478;
+  --muted2:    #8493ae;
+  --mono:      'IBM Plex Mono', monospace;
+  --sans:      'DM Sans', sans-serif;
+  --radius:    8px;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ── */
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+}
+.logo {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.logo-icon {
+  width: 22px; height: 22px;
+  background: var(--blue-dim);
+  border: 1px solid var(--blue);
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+}
+.tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--muted2);
+  letter-spacing: 0.3px;
+}
+.tag.blue   { color: var(--blue);   border-color: rgba(79,156,249,0.3);   background: var(--blue-dim); }
+.tag.green  { color: var(--green);  border-color: rgba(61,214,140,0.3);   background: var(--green-dim); }
+.tag.purple { color: var(--purple); border-color: rgba(192,132,252,0.3);  background: var(--purple-dim); }
+
+.header-spacer { flex: 1; }
+
+.run-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 18px;
+  background: var(--blue);
+  color: #000;
+  border: none;
+  border-radius: var(--radius);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.3px;
+}
+.run-btn:hover { background: #6aabfa; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(79,156,249,0.3); }
+.run-btn:active { transform: translateY(0); }
+.run-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+.run-btn .shortcut {
+  font-size: 10px;
+  opacity: 0.6;
+  background: rgba(0,0,0,0.2);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.status-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: background 0.3s;
+  flex-shrink: 0;
+}
+.status-dot.ok     { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.status-dot.err    { background: var(--red);   box-shadow: 0 0 6px var(--red); }
+.status-dot.busy   { background: var(--orange); animation: pulse 0.8s infinite; }
+@keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+
+/* ── Main layout ── */
+.workspace {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  flex: 1;
+  overflow: hidden;
+  gap: 1px;
+  background: var(--border);
+}
+
+/* ── Panel ── */
+.panel {
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.panel-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 14px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.panel-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted2);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.panel-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.panel-spacer { flex: 1; }
+
+/* ── Example picker ── */
+.examples-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 9px;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.examples-btn:hover { color: var(--text); border-color: var(--border2); }
+
+.examples-wrap { position: relative; }
+.examples-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 300px;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  z-index: 100;
+  overflow: hidden;
+}
+.examples-menu.open { display: block; animation: slideDown 0.15s ease; }
+@keyframes slideDown {
+  from { opacity:0; transform: translateY(-6px); }
+  to   { opacity:1; transform: translateY(0); }
+}
+.example-item {
+  padding: 9px 14px;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted2);
+  border-bottom: 1px solid var(--border);
+  transition: all 0.1s;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.example-item:last-child { border-bottom: none; }
+.example-item:hover { background: var(--surface3); color: var(--text); }
+.example-num {
+  font-size: 9px;
+  width: 18px; height: 18px;
+  border-radius: 4px;
+  background: var(--blue-dim);
+  border: 1px solid rgba(79,156,249,0.2);
+  color: var(--blue);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.clear-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 4px;
+  transition: all 0.12s;
+}
+.clear-btn:hover { color: var(--red); background: var(--red-dim); }
+
+/* ── Editor ── */
+.editor-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+.line-nums {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 38px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.7;
+  padding: 14px 8px 14px 4px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+  overflow: hidden;
+  white-space: pre;
+  z-index: 1;
+}
+textarea {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 14px 14px 14px 52px;
+  border: none;
+  outline: none;
+  resize: none;
+  tab-size: 2;
+  caret-color: var(--blue);
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+textarea::placeholder { color: var(--muted); opacity: 0.5; }
+textarea:focus { background: rgba(79,156,249,0.015); }
+
+/* ── Highlight overlay ── */
+.hl-overlay {
+  position: absolute;
+  left: 52px; top: 14px; right: 14px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.7;
+  pointer-events: none;
+  white-space: pre;
+  overflow: hidden;
+  color: transparent;
+}
+.kw  { color: var(--blue);   }
+.num { color: var(--orange);  }
+.op  { color: var(--purple);  }
+.id  { color: var(--text);    }
+.cmt { color: var(--muted);   }
+
+/* ── Output ── */
+.output-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.idle-msg {
+  color: var(--muted);
+  font-style: italic;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.idle-msg::before { content: '›'; font-style: normal; color: var(--border2); }
+
+.section-sep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+.section-sep::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.fact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  margin: 3px 0;
+  border-radius: 6px;
+  border-left: 3px solid var(--green);
+  background: var(--green-dim);
+  color: var(--green);
+  font-weight: 500;
+  animation: factIn 0.25s cubic-bezier(0.34,1.56,0.64,1) both;
+  width: fit-content;
+}
+@keyframes factIn {
+  from { opacity:0; transform: translateX(-10px) scale(0.95); }
+  to   { opacity:1; transform: translateX(0) scale(1); }
+}
+.fact-chip::before { content: '✓'; font-size: 11px; opacity: 0.8; }
+
+.no-out-msg {
+  padding: 5px 12px;
+  color: var(--muted2);
+  font-style: italic;
+  border-left: 3px solid var(--border2);
+  background: var(--surface2);
+  border-radius: 6px;
+  width: fit-content;
+}
+
+.analysis-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 12px;
+  margin: 4px 0;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  animation: factIn 0.2s ease both;
+}
+.analysis-chip.conflict  { border-left: 3px solid var(--orange); background: var(--orange-dim); color: var(--orange); }
+.analysis-chip.redundant { border-left: 3px solid var(--purple); background: var(--purple-dim); color: var(--purple); }
+.analysis-chip.inactive  { border-left: 3px solid var(--red);    background: var(--red-dim);    color: var(--red); }
+.analysis-chip.generic   { border-left: 3px solid var(--blue);   background: var(--blue-dim);   color: var(--blue); }
+.analysis-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+
+.error-box {
+  background: var(--red-dim);
+  border: 1px solid rgba(242,107,107,0.3);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  color: var(--red);
+  font-size: 12px;
+  line-height: 1.6;
+  animation: factIn 0.2s ease;
+}
+.error-box .err-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  opacity: 0.7;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── AST Panel tabs ── */
+.tab-bar {
+  display: flex;
+  gap: 2px;
+  padding: 0 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  height: 36px;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+.tab {
+  font-family: var(--mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+  padding: 8px 12px 7px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+  user-select: none;
+}
+.tab:hover { color: var(--muted2); }
+.tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+.tab-content { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+.tab-content.active { display: flex; }
+
+/* ── AST Tree ── */
+.ast-body {
+  flex: 1;
+  overflow: auto;
+  padding: 14px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.9;
+}
+.ast-rule-block {
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  animation: factIn 0.2s ease both;
+}
+.ast-rule-header {
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  padding: 7px 12px;
+  color: var(--blue);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.ast-rule-header:hover { background: var(--surface3); }
+.ast-rule-header .rule-tag {
+  font-size: 10px;
+  background: var(--blue-dim);
+  border: 1px solid rgba(79,156,249,0.25);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.ast-rule-body {
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+}
+.ast-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11px;
+}
+.ast-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+  width: 60px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+.ast-cond-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ast-node-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+.ast-node-tag.and     { background: var(--orange-dim); color: var(--orange);  border: 1px solid rgba(245,158,66,0.2); }
+.ast-node-tag.cmp     { background: var(--green-dim);  color: var(--green);   border: 1px solid rgba(61,214,140,0.2); }
+.ast-node-tag.fact    { background: var(--yellow-dim, rgba(251,191,36,0.1)); color: var(--yellow); border: 1px solid rgba(251,191,36,0.2); }
+.ast-node-tag.action  { background: var(--purple-dim); color: var(--purple);  border: 1px solid rgba(192,132,252,0.2); }
+.ast-indent { padding-left: 16px; border-left: 1px solid var(--border2); margin-left: 6px; }
+
+/* ── Token viewer ── */
+.tokens-body {
+  flex: 1;
+  overflow: auto;
+  padding: 14px;
+}
+.token-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.token-table th {
+  text-align: left;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.token-table td {
+  padding: 4px 10px;
+  border-bottom: 1px solid rgba(37,43,56,0.5);
+  vertical-align: middle;
+}
+.token-table tr:hover td { background: var(--surface2); }
+.tok-type {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 500;
+}
+.tok-KEYWORD  { background: var(--blue-dim);   color: var(--blue);   border: 1px solid rgba(79,156,249,0.2); }
+.tok-IDENT    { background: var(--green-dim);  color: var(--green);  border: 1px solid rgba(61,214,140,0.2); }
+.tok-INT      { background: var(--orange-dim); color: var(--orange); border: 1px solid rgba(245,158,66,0.2); }
+.tok-OP       { background: var(--purple-dim); color: var(--purple); border: 1px solid rgba(192,132,252,0.2); }
+.tok-COLON    { background: var(--red-dim);    color: var(--red);    border: 1px solid rgba(242,107,107,0.2); }
+.tok-default  { background: var(--surface2);   color: var(--muted2); border: 1px solid var(--border); }
+
+/* ── Bottom stats bar ── */
+.stats-bar {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  flex-shrink: 0;
+  padding: 0 16px;
+}
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-right: 1px solid var(--border);
+  height: 100%;
+}
+.stat-item:first-child { padding-left: 0; }
+.stat-item:last-child { border-right: none; }
+.stat-val { color: var(--muted2); }
+.stat-val.hi { color: var(--green); }
+.stat-val.err { color: var(--red); }
+
+/* ── Spinner ── */
+.spinner {
+  display: none;
+  width: 12px; height: 12px;
+  border: 2px solid var(--border2);
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: spin 0.5s linear infinite;
+}
+.spinner.active { display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Scrollbars ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    Rule Engine
+  </div>
+  <span class="tag blue">LL(1)</span>
+  <span class="tag green">Fixed-Point</span>
+  <span class="tag purple">Static Analysis</span>
+  <div class="header-spacer"></div>
+  <span class="spinner" id="spinner"></span>
+  <span class="status-dot" id="status-dot"></span>
+  <span class="tag" id="status-text" style="font-size:10px">ready</span>
+  <button class="run-btn" id="btn-run" onclick="runEngine()">
+    <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="M2 1.5l8 4.5-8 4.5V1.5z"/></svg>
+    Run
+    <span class="shortcut">↵</span>
+  </button>
+</header>
+
+<!-- Workspace -->
+<div class="workspace">
+
+  <!-- Rules Editor -->
+  <div class="panel">
+    <div class="panel-bar">
+      <div class="panel-title">
+        <span class="panel-dot" style="background:var(--blue)"></span>
+        rules
+      </div>
+      <div class="panel-spacer"></div>
+      <div class="examples-wrap">
+        <button class="examples-btn" id="btn-examples" onclick="toggleExamples()">
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2.5A2.5 2.5 0 014.5 0h7A2.5 2.5 0 0114 2.5v10.795a.5.5 0 01-.777.416l-3.276-2.185a.5.5 0 00-.554 0L6.117 13.71a.5.5 0 01-.777-.416V2.5zM4.5 1A1.5 1.5 0 003 2.5v9.19l2.723-1.815a1.5 1.5 0 011.664 0L10.11 11.69v-9.19A1.5 1.5 0 008.5 1h-4z"/></svg>
+          Examples ▾
+        </button>
+        <div class="examples-menu" id="examples-menu"></div>
+      </div>
+      <button class="clear-btn" onclick="clearAll()">
+        <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 5.5A.5.5 0 016 6v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm2.5 0a.5.5 0 01.5.5v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm3 .5a.5.5 0 00-1 0v6a.5.5 0 001 0V6z"/><path fill-rule="evenodd" d="M14.5 3a1 1 0 01-1 1H13v9a2 2 0 01-2 2H5a2 2 0 01-2-2V4h-.5a1 1 0 010-2h4a1 1 0 011-1h2a1 1 0 011 1h4a1 1 0 011 1zM4.118 4L4 4.059V13a1 1 0 001 1h6a1 1 0 001-1V4.059L11.882 4H4.118zM2.5 3h11a.5.5 0 000-1h-11a.5.5 0 000 1z"/></svg>
+        Clear
+      </button>
+    </div>
+    <div class="editor-wrap">
+      <div class="line-nums" id="rules-ln">1</div>
+      <textarea id="rules-editor"
+        placeholder="rule r1:&#10;  if temp > 30 then alert&#10;&#10;rule r2:&#10;  if alert then fan_on"
+        spellcheck="false"
+        oninput="onEdit('rules')"
+        onscroll="syncScroll('rules')"
+        onkeydown="handleKey(event)"
+      ></textarea>
+    </div>
+  </div>
+
+  <!-- Output Panel -->
+  <div class="panel">
+    <div class="panel-bar">
+      <div class="panel-title">
+        <span class="panel-dot" style="background:var(--green)"></span>
+        output
+      </div>
+      <div class="panel-spacer"></div>
+      <span id="output-count" class="tag" style="font-size:10px">—</span>
+    </div>
+    <div class="output-body" id="output-area">
+      <div class="idle-msg">Run a program to see results</div>
+    </div>
+  </div>
+
+  <!-- State Editor -->
+  <div class="panel">
+    <div class="panel-bar">
+      <div class="panel-title">
+        <span class="panel-dot" style="background:var(--orange)"></span>
+        state
+      </div>
+    </div>
+    <div class="editor-wrap">
+      <div class="line-nums" id="state-ln">1</div>
+      <textarea id="state-editor"
+        placeholder="temp = 35&#10;humidity = 40&#10;active_flag"
+        spellcheck="false"
+        oninput="onEdit('state')"
+        onscroll="syncScroll('state')"
+        onkeydown="handleKey(event)"
+      ></textarea>
+    </div>
+  </div>
+
+  <!-- AST + Tokens Panel -->
+  <div class="panel">
+    <div class="tab-bar">
+      <div class="tab active" onclick="switchTab('ast',this)">AST</div>
+      <div class="tab" onclick="switchTab('tokens',this)">Tokens</div>
+    </div>
+
+    <div class="tab-content active" id="tab-ast">
+      <div class="ast-body" id="ast-area">
+        <div class="idle-msg">AST appears after running</div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-tokens">
+      <div class="tokens-body" id="tokens-area">
+        <div class="idle-msg">Tokens appear after running</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Stats bar -->
+<div class="stats-bar">
+  <div class="stat-item">
+    <span>Rules</span><span class="stat-val" id="s-rules">0</span>
+  </div>
+  <div class="stat-item">
+    <span>Facts</span><span class="stat-val" id="s-facts">0</span>
+  </div>
+  <div class="stat-item">
+    <span>Analysis</span><span class="stat-val" id="s-analysis">0</span>
+  </div>
+  <div class="stat-item">
+    <span>Time</span><span class="stat-val" id="s-time">—</span>
+  </div>
+  <div class="stat-item" style="flex:1;border-right:none;justify-content:flex-end">
+    <span>Formal Languages and Automata · EAFIT</span>
+  </div>
+</div>
+
+<script>
+// ─── Syntax highlighting ───────────────────────────────────
+const KEYWORDS = new Set(['rule','if','then','AND']);
+
+function highlight(code) {
+  const tokens = [];
+  let i = 0;
+  while (i < code.length) {
+    // newline
+    if (code[i] === '\n') { tokens.push('\n'); i++; continue; }
+    // space
+    if (/\s/.test(code[i])) {
+      let s = '';
+      while (i < code.length && code[i] !== '\n' && /\s/.test(code[i])) s += code[i++];
+      tokens.push(s);
+      continue;
+    }
+    // number
+    if (/\d/.test(code[i])) {
+      let n = '';
+      while (i < code.length && /\d/.test(code[i])) n += code[i++];
+      tokens.push(`<span class="num">${n}</span>`);
+      continue;
+    }
+    // word (keyword or ident)
+    if (/[a-z_]/i.test(code[i])) {
+      let w = '';
+      while (i < code.length && /[a-z0-9_]/i.test(code[i])) w += code[i++];
+      if (KEYWORDS.has(w)) tokens.push(`<span class="kw">${w}</span>`);
+      else tokens.push(w);
+      continue;
+    }
+    // operator or colon
+    if ('><:='.includes(code[i])) {
+      tokens.push(`<span class="op">${escHtml(code[i++])}</span>`);
+      continue;
+    }
+    tokens.push(escHtml(code[i++]));
+  }
+  return tokens.join('');
+}
+
+// ─── Line numbers + scroll sync ───────────────────────────
+function onEdit(which) {
+  const ta = document.getElementById(which + '-editor');
+  const ln = document.getElementById(which + '-ln');
+  const count = ta.value.split('\n').length;
+  ln.textContent = Array.from({length: count}, (_, i) => i+1).join('\n');
+  syncScroll(which);
+}
+function syncScroll(which) {
+  const ta = document.getElementById(which + '-editor');
+  document.getElementById(which + '-ln').scrollTop = ta.scrollTop;
+}
+['rules','state'].forEach(w => onEdit(w));
+
+function handleKey(e) {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const ta = e.target, s = ta.selectionStart;
+    ta.value = ta.value.slice(0,s) + '  ' + ta.value.slice(ta.selectionEnd);
+    ta.selectionStart = ta.selectionEnd = s + 2;
+  }
+}
+
+// ─── Tab switching ─────────────────────────────────────────
+function switchTab(id, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + id).classList.add('active');
+}
+
+// ─── Examples ─────────────────────────────────────────────
+const EXAMPLES = [
+  { name: "Case 1 — Simple comparison",
+    rules: "rule r1:\n  if temp > 30 then alert",
+    state: "temp = 35" },
+  { name: "Case 2 — Chain of rules",
+    rules: "rule r1:\n  if temp > 30 then alert\n\nrule r2:\n  if alert then fan_on",
+    state: "temp = 35" },
+  { name: "Case 3 — Condition not met",
+    rules: "rule r1:\n  if temp > 30 then alert",
+    state: "temp = 20" },
+  { name: "Case 4 — AND condition",
+    rules: "rule r1:\n  if temp > 30 AND humidity < 50 then alert",
+    state: "temp = 35\nhumidity = 40" },
+  { name: "Case 5 — AND not met",
+    rules: "rule r1:\n  if temp > 30 AND humidity < 50 then alert",
+    state: "temp = 35\nhumidity = 60" },
+  { name: "Case 6 — Action conflict",
+    rules: "rule r1:\n  if temp > 30 then fan_on\n\nrule r2:\n  if humidity < 50 then fan_on",
+    state: "temp = 35\nhumidity = 40" },
+  { name: "Case 7 — Redundant rules",
+    rules: "rule r1:\n  if temp > 30 then alert\n\nrule r2:\n  if temp > 30 then alert",
+    state: "" },
+  { name: "Case 8 — Potentially inactive",
+    rules: "rule r1:\n  if temp > 30 then alert\n\nrule r2:\n  if alert then fan_on\n\nrule r3:\n  if humidity < 20 then cooling",
+    state: "temp = 25\nhumidity = 50" },
+  { name: "Case 9 — Chain of facts",
+    rules: "rule r1:\n  if a then b\n\nrule r2:\n  if b then c\n\nrule r3:\n  if c then d\n\nrule r4:\n  if d then e",
+    state: "a" },
+];
+
+const menu = document.getElementById('examples-menu');
+EXAMPLES.forEach((ex, i) => {
+  const d = document.createElement('div');
+  d.className = 'example-item';
+  d.innerHTML = `<span class="example-num">${i+1}</span>${ex.name}`;
+  d.onclick = () => loadExample(i);
+  menu.appendChild(d);
+});
+function toggleExamples() { menu.classList.toggle('open'); }
+document.addEventListener('click', e => { if (!e.target.closest('.examples-wrap')) menu.classList.remove('open'); });
+
+function loadExample(i) {
+  const ex = EXAMPLES[i];
+  document.getElementById('rules-editor').value = ex.rules;
+  document.getElementById('state-editor').value = ex.state || '';
+  onEdit('rules'); onEdit('state');
+  toggleExamples();
+  runEngine();
+}
+
+// ─── Run ──────────────────────────────────────────────────
+async function runEngine() {
+  const rules = document.getElementById('rules-editor').value;
+  const state = document.getElementById('state-editor').value;
+  setStatus('busy', 'running…');
+  document.getElementById('btn-run').disabled = true;
+  document.getElementById('spinner').classList.add('active');
+  const t0 = performance.now();
+  try {
+    const resp = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rules, state }),
+    });
+    const data = await resp.json();
+    const ms = (performance.now() - t0).toFixed(1);
+    if (data.error) {
+      renderError(data.error, data.phase);
+      setStatus('err', 'error');
+      updateStats({}, ms);
+    } else {
+      renderOutput(data);
+      renderAST(data.ast);
+      renderTokens(rules);
+      updateStats(data, ms);
+      setStatus('ok', 'ok');
+    }
+  } catch(e) {
+    renderError('Server unreachable — run: python web_server.py', 'network');
+    setStatus('err', 'offline');
+  } finally {
+    document.getElementById('spinner').classList.remove('active');
+    document.getElementById('btn-run').disabled = false;
+  }
+}
+
+// ─── Output rendering ─────────────────────────────────────
+function renderOutput(data) {
+  const area = document.getElementById('output-area');
+  area.innerHTML = '';
+
+  // Facts section
+  const factsLabel = div('section-sep', 'Execution output');
+  area.appendChild(factsLabel);
+
+  if (data.output === '(no output)') {
+    area.appendChild(div('no-out-msg', '(no output)'));
+  } else {
+    data.output.split('\n').forEach((f, i) => {
+      const chip = div('fact-chip', f);
+      chip.style.animationDelay = (i * 50) + 'ms';
+      area.appendChild(chip);
+    });
+  }
+
+  // Analysis section
+  if (data.analysis && data.analysis.length > 0) {
+    area.appendChild(div('section-sep', 'Static analysis'));
+    data.analysis.forEach((msg, i) => {
+      const chip = document.createElement('div');
+      let cls = 'analysis-chip generic', icon = 'ℹ';
+      if (msg.startsWith('Action')) { cls = 'analysis-chip conflict'; icon = '⚡'; }
+      else if (msg.startsWith('Redundant')) { cls = 'analysis-chip redundant'; icon = '♻'; }
+      else if (msg.startsWith('Potentially')) { cls = 'analysis-chip inactive'; icon = '⚠'; }
+      chip.className = cls;
+      chip.style.animationDelay = (i * 60) + 'ms';
+      chip.innerHTML = `<span class="analysis-icon">${icon}</span><span>${escHtml(msg)}</span>`;
+      area.appendChild(chip);
+    });
+  }
+
+  const n = data.facts_activated ? data.facts_activated.length : 0;
+  document.getElementById('output-count').textContent = n + ' fact' + (n !== 1 ? 's' : '');
+  document.getElementById('output-count').style.color = n > 0 ? 'var(--green)' : 'var(--muted2)';
+}
+
+function renderError(msg, phase) {
+  const area = document.getElementById('output-area');
+  area.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'error-box';
+  box.innerHTML = `<div class="err-label">⚠ ${escHtml(phase || 'error')}</div>${escHtml(msg)}`;
+  area.appendChild(box);
+  document.getElementById('output-count').textContent = 'error';
+  document.getElementById('output-count').style.color = 'var(--red)';
+  document.getElementById('ast-area').innerHTML = '<div class="idle-msg">No AST — parse failed</div>';
+  document.getElementById('tokens-area').innerHTML = '<div class="idle-msg">No tokens</div>';
+}
+
+// ─── AST rendering ────────────────────────────────────────
+function renderAST(ast) {
+  const area = document.getElementById('ast-area');
+  if (!ast) { area.innerHTML = '<div class="idle-msg">No AST</div>'; return; }
+  area.innerHTML = '';
+  if (ast.rules && ast.rules.length === 0) {
+    area.innerHTML = '<div class="idle-msg">Empty program — no rules</div>';
+    return;
+  }
+  ast.rules.forEach((rule, idx) => {
+    const block = document.createElement('div');
+    block.className = 'ast-rule-block';
+    block.style.animationDelay = (idx * 60) + 'ms';
+    const hdr = document.createElement('div');
+    hdr.className = 'ast-rule-header';
+    hdr.innerHTML = `<span class="rule-tag">Rule</span><b>${escHtml(rule.name)}</b>`;
+    const body = document.createElement('div');
+    body.className = 'ast-rule-body';
+    // Condition
+    const condRow = document.createElement('div');
+    condRow.className = 'ast-row';
+    condRow.innerHTML = `<span class="ast-label">Condition</span>`;
+    const condTree = document.createElement('div');
+    condTree.className = 'ast-cond-tree';
+    condTree.appendChild(renderCondNode(rule.condition));
+    condRow.appendChild(condTree);
+    body.appendChild(condRow);
+    // Action
+    const actRow = document.createElement('div');
+    actRow.className = 'ast-row';
+    actRow.innerHTML = `<span class="ast-label">Action</span>`;
+    const actTag = document.createElement('span');
+    actTag.className = 'ast-node-tag action';
+    actTag.textContent = '→ activate ' + rule.action.fact_name;
+    actRow.appendChild(actTag);
+    body.appendChild(actRow);
+    // collapse toggle
+    hdr.onclick = () => body.style.display = body.style.display === 'none' ? '' : 'none';
+    block.appendChild(hdr);
+    block.appendChild(body);
+    area.appendChild(block);
+  });
+}
+
+function renderCondNode(node) {
+  const wrap = document.createElement('div');
+  if (!node) return wrap;
+  if (node.type === 'AndCond') {
+    const tag = document.createElement('span');
+    tag.className = 'ast-node-tag and';
+    tag.textContent = 'AND';
+    wrap.appendChild(tag);
+    const indent = document.createElement('div');
+    indent.className = 'ast-indent';
+    indent.appendChild(renderCondNode(node.left));
+    indent.appendChild(renderCondNode(node.right));
+    wrap.appendChild(indent);
+  } else if (node.type === 'CmpAtom') {
+    const tag = document.createElement('span');
+    tag.className = 'ast-node-tag cmp';
+    tag.textContent = `${node.identifier} ${node.operator} ${node.value}`;
+    wrap.appendChild(tag);
+  } else if (node.type === 'FactAtom') {
+    const tag = document.createElement('span');
+    tag.className = 'ast-node-tag fact';
+    tag.textContent = `fact: ${node.identifier}`;
+    wrap.appendChild(tag);
+  }
+  return wrap;
+}
+
+// ─── Token rendering ──────────────────────────────────────
+function renderTokens(code) {
+  const area = document.getElementById('tokens-area');
+  const tokens = tokenize(code);
+  if (tokens.length === 0) { area.innerHTML = '<div class="idle-msg">No tokens</div>'; return; }
+  const table = document.createElement('table');
+  table.className = 'token-table';
+  table.innerHTML = `<thead><tr><th>#</th><th>Type</th><th>Value</th></tr></thead>`;
+  const tbody = document.createElement('tbody');
+  tokens.forEach((tok, i) => {
+    const tr = document.createElement('tr');
+    const cls = 'tok-' + tok.type;
+    tr.innerHTML = `<td style="color:var(--muted)">${i+1}</td>
+      <td><span class="tok-type ${cls}">${escHtml(tok.type)}</span></td>
+      <td>${escHtml(tok.value)}</td>`;
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  area.innerHTML = '';
+  area.appendChild(table);
+}
+
+function tokenize(code) {
+  const toks = [];
+  let i = 0;
+  while (i < code.length) {
+    if (/\s/.test(code[i])) { i++; continue; }
+    if (/\d/.test(code[i])) {
+      let n = '';
+      while (i < code.length && /\d/.test(code[i])) n += code[i++];
+      toks.push({ type: 'INT', value: n });
+      continue;
+    }
+    if (/[a-z_]/i.test(code[i])) {
+      let w = '';
+      while (i < code.length && /[a-z0-9_]/i.test(code[i])) w += code[i++];
+      toks.push({ type: KEYWORDS.has(w) ? 'KEYWORD' : 'IDENT', value: w });
+      continue;
+    }
+    if ('><'.includes(code[i])) { toks.push({ type: 'OP', value: code[i++] }); continue; }
+    if (code[i] === '=') { toks.push({ type: 'OP', value: '=' }); i++; continue; }
+    if (code[i] === ':') { toks.push({ type: 'COLON', value: ':' }); i++; continue; }
+    i++;
+  }
+  return toks;
+}
+
+// ─── Stats ────────────────────────────────────────────────
+function updateStats(data, ms) {
+  const rCount = (document.getElementById('rules-editor').value.match(/^rule\s/gm)||[]).length;
+  document.getElementById('s-rules').textContent = rCount;
+  const n = data.facts_activated ? data.facts_activated.length : 0;
+  const sF = document.getElementById('s-facts');
+  sF.textContent = n;
+  sF.className = 'stat-val' + (n > 0 ? ' hi' : '');
+  const a = data.analysis ? data.analysis.length : 0;
+  document.getElementById('s-analysis').textContent = a;
+  document.getElementById('s-time').textContent = ms ? ms + ' ms' : '—';
+}
+
+// ─── Status ───────────────────────────────────────────────
+function setStatus(state, text) {
+  const dot = document.getElementById('status-dot');
+  const txt = document.getElementById('status-text');
+  dot.className = 'status-dot ' + state;
+  txt.textContent = text;
+}
+
+// ─── Helpers ──────────────────────────────────────────────
+function div(cls, text) {
+  const d = document.createElement('div');
+  d.className = cls;
+  if (text) d.textContent = text;
+  return d;
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function clearAll() {
+  ['rules','state'].forEach(w => {
+    document.getElementById(w+'-editor').value = '';
+    onEdit(w);
+  });
+  document.getElementById('output-area').innerHTML = '<div class="idle-msg">Run a program to see results</div>';
+  document.getElementById('ast-area').innerHTML = '<div class="idle-msg">AST appears after running</div>';
+  document.getElementById('tokens-area').innerHTML = '<div class="idle-msg">Tokens appear after running</div>';
+  document.getElementById('output-count').textContent = '—';
+  document.getElementById('output-count').style.color = '';
+  setStatus('', 'ready');
+  ['s-rules','s-facts','s-analysis'].forEach(id => { document.getElementById(id).textContent = '0'; document.getElementById(id).className = 'stat-val'; });
+  document.getElementById('s-time').textContent = '—';
+}
+
+// Ctrl+Enter shortcut
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runEngine();
+});
+</script>
+</body>
+</html>
